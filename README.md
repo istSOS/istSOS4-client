@@ -120,6 +120,19 @@ sent = client.bulk_observations([obs1, obs2, obs3])
 sent = client.bulk_observations(observations, force=True)  # adds ?force=true
 ```
 
+`bulk_observations_patch` updates many observations in one request
+(`PATCH /BulkObservations`, one transaction). Each needs `iot_id` and
+`datastream`; only the fields that are set are sent, `phenomenonTime` is
+never changed:
+
+```python
+qc = [
+    Observation(iot_id=o.iot_id, result_quality="15", datastream=o.datastream)
+    for o in flagged
+]
+client.bulk_observations_patch(qc, commit_message="QC run")
+```
+
 ### Read entities
 
 ```python
@@ -193,7 +206,8 @@ are keyword-only on every method.
 
 ### Errors
 
-`get`, `list`, `post`, `patch`, `delete` and `bulk_observations` raise
+`get`, `list`, `post`, `patch`, `delete`, `bulk_observations` and
+`bulk_observations_patch` raise
 `requests.HTTPError` on a non-2xx response, with the server's error body in
 the message and the response itself on `exc.response`.
 

@@ -285,6 +285,70 @@ def test_bulk_observations_groups_datastreams_and_splits_batches():
     assert [len(b["dataArray"]) for b in batches] == [MAX_ROWS_PER_BULK, 1, 1]
 
 
+def test_bulk_observations_patch_groups_by_datastream_and_fields():
+    from istsos4_client.models import Observation
+
+    obs = [
+        # read back with get(): phenomenonTime set, not sent
+        Observation(
+            iot_id=1,
+            phenomenon_time="2026-07-16T00:00:00Z",
+            result_quality="100",
+            datastream=5,
+        ),
+        Observation(iot_id=2, result_quality="15", datastream=5),
+        Observation(iot_id=3, result=2.5, result_quality="11", datastream=5),
+        Observation(iot_id=4, result_quality="15", datastream=6),
+    ]
+    resp = make_response(status=200)
+    with patch("requests.Session.request", return_value=resp) as req:
+        sent = Client("http://x/v1.1").bulk_observations_patch(
+            obs, commit_message="QC"
+        )
+    assert sent == 4
+    assert req.call_count == 1
+    assert req.call_args.args == ("PATCH", "http://x/v1.1/BulkObservations")
+    assert req.call_args.kwargs["headers"]["commit-message"] == "QC"
+    assert req.call_args.kwargs["json"] == [
+        {
+            "Datastream": {"@iot.id": 5},
+            "components": ["@iot.id", "resultQuality"],
+            "dataArray": [[1, "100"], [2, "15"]],
+        },
+        {
+            "Datastream": {"@iot.id": 5},
+            "components": ["@iot.id", "result", "resultQuality"],
+            "dataArray": [[3, 2.5, "11"]],
+        },
+        {
+            "Datastream": {"@iot.id": 6},
+            "components": ["@iot.id", "resultQuality"],
+            "dataArray": [[4, "15"]],
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"result": 1.0, "datastream": 5},  # no iot_id
+        {"iot_id": 1, "result": 1.0},  # no datastream
+        {"iot_id": 1, "phenomenon_time": "2026-07-16T00:00:00Z",
+         "datastream": 5},  # nothing to update
+    ],
+)
+def test_bulk_observations_patch_rejects_incomplete_observations(kwargs):
+    from istsos4_client.models import Observation
+
+    with pytest.raises(ValueError):
+        Client("http://x").bulk_observations_patch([Observation(**kwargs)])
+
+
+def test_bulk_observations_patch_rejects_empty_list():
+    with pytest.raises(ValueError):
+        Client("http://x").bulk_observations_patch([])
+
+
 def test_bulk_observations_raises_on_http_error():
     with (
         patch(

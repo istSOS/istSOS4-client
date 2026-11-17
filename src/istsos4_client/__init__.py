@@ -1,6 +1,6 @@
 """Python client for istSOS4 (OGC SensorThings API)."""
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 from .client import Client, raise_for_status
 from .models import (

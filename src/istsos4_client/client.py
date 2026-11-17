@@ -19,6 +19,16 @@ OBSERVATION_COMPONENTS = [
     "resultQuality",
 ]
 
+# What PATCH /BulkObservations may set besides "@iot.id"; phenomenonTime is
+# the hypertable partition key, the server refuses to change it in bulk.
+PATCH_COMPONENTS = [
+    "result",
+    "resultTime",
+    "resultQuality",
+    "validTime",
+    "parameters",
+]
+
 # asyncpg rejects a statement with more than 32767 bound parameters. The server
 # binds one parameter per component plus a handful of bookkeeping columns per
 # row, so keep a single /BulkObservations request comfortably under the cap.
@@ -61,6 +71,16 @@ def _odata_query(**options: Any) -> str:
     # requests encodes spaces as '+' by default; OData servers expect %20.
     # safe="$" keeps the OData $filter/$top keys literal.
     return f"?{urlencode(params, safe='$', quote_via=quote)}"
+
+
+def _datastream_id(observation: Observation) -> int:
+    datastream = observation.datastream
+    datastream_id = (
+        datastream.iot_id if isinstance(datastream, Entity) else datastream
+    )
+    if datastream_id is None:
+        raise ValueError("Each observation needs a datastream with an id.")
+    return datastream_id
 
 
 def _uses_staplus(value: Any) -> bool:
@@ -304,16 +324,7 @@ class Client:
             raise ValueError("The observations list is empty.")
         rows_by_datastream: dict[int, builtins.list[builtins.list[Any]]] = {}
         for observation in observations:
-            datastream = observation.datastream
-            datastream_id = (
-                datastream.iot_id
-                if isinstance(datastream, Entity)
-                else datastream
-            )
-            if datastream_id is None:
-                raise ValueError(
-                    "Each observation needs a datastream with an id."
-                )
+            datastream_id = _datastream_id(observation)
             row = observation.serialize()
             if "phenomenonTime" not in row:
                 raise ValueError("Each observation needs a phenomenonTime.")
@@ -345,3 +356,57 @@ class Client:
                 )
                 sent += len(batch)
         return sent
+
+    def bulk_observations_patch(
+        self,
+        observations: builtins.list[Observation],
+        *,
+        commit_message: str | None = None,
+    ) -> int:
+        """Update observations with PATCH /BulkObservations, in one request.
+
+        Each observation needs its iot_id and datastream. As with `patch()`,
+        only the fields that are set are sent: observations are grouped into
+        one set per Datastream and set of fields, whose components are
+        "@iot.id" plus those fields (result, resultTime, resultQuality,
+        validTime, parameters). phenomenonTime cannot be changed in bulk and
+        is not sent, so observations read with get()/list() can be modified
+        and patched back.
+
+        The server applies the whole request in one transaction and commit:
+        an unknown id, or with versioning an unchanged row, fails all of it.
+        Returns the number of observations sent.
+        """
+        if not observations:
+            raise ValueError("The observations list is empty.")
+        # ponytail: one request, no MAX_ROWS_PER_BULK split: the server binds
+        # one array per column, not per row. Split if bodies get too large.
+        sets: dict[tuple[int, tuple[str, ...]], builtins.list[Any]] = {}
+        for observation in observations:
+            if observation.iot_id is None:
+                raise ValueError("Each observation needs an iot_id.")
+            row = observation.serialize()
+            components = tuple(c for c in PATCH_COMPONENTS if c in row)
+            if not components:
+                raise ValueError(
+                    f"Observation {observation.iot_id} sets none of "
+                    f"{', '.join(PATCH_COMPONENTS)}."
+                )
+            sets.setdefault(
+                (_datastream_id(observation), components), []
+            ).append([observation.iot_id, *(row[c] for c in components)])
+
+        self._request(
+            "PATCH",
+            f"{self._base_url}/BulkObservations",
+            json=[
+                {
+                    "Datastream": {"@iot.id": datastream_id},
+                    "components": ["@iot.id", *components],
+                    "dataArray": rows,
+                }
+                for (datastream_id, components), rows in sets.items()
+            ],
+            headers=self._headers(commit_message),
+        )
+        return len(observations)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+### Added
+
+- `client.bulk_observations_patch(observations)`: updates many observations
+  in one `PATCH /BulkObservations` request (result, resultTime,
+  resultQuality, validTime, parameters).
+
 ## 0.4.0
 
 ### Breaking changes
