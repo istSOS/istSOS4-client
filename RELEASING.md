@@ -1,0 +1,83 @@
+# Releasing a new version
+
+Steps to build `istsos4-client` and publish a new version to PyPI.
+Run them from the repo root with the project venv active:
+
+```bash
+source .venv/bin/activate
+pip install -e ".[dev]" build twine
+```
+
+## 1. Bump the version
+
+The version is written in two places. Change both to the same value:
+
+- `pyproject.toml`: `version = "0.4.2"`
+- `src/istsos4_client/__init__.py`: `__version__ = "0.4.2"`
+
+Use `0.x.y`: raise `y` for fixes and additions, raise `x` for breaking changes.
+
+## 2. Update the changelog
+
+Add a section on top of `CHANGELOG.md` with the new version and what
+changed (`Added`, `Changed`, `Fixed`, `Breaking changes`).
+Update `README.md` if a signature or option changed.
+
+## 3. Check
+
+```bash
+ruff check
+pytest
+```
+
+## 4. Build
+
+```bash
+rm -rf dist
+python -m build
+```
+
+This writes a wheel and a source archive to `dist/`.
+Optional check that the package installs in a clean env:
+
+```bash
+python -m venv /tmp/check-env
+/tmp/check-env/bin/pip install dist/*.whl
+/tmp/check-env/bin/python -c "import istsos4_client; print(istsos4_client.__version__)"
+```
+
+## 5. Commit and tag
+
+```bash
+git add -A
+git commit -m "Release 0.4.2"
+git tag v0.4.2
+git push origin main --tags
+```
+
+## 6. Publish
+
+Test on TestPyPI first if unsure:
+
+```bash
+twine upload --repository testpypi dist/*
+```
+
+Then publish to PyPI:
+
+```bash
+twine upload dist/*
+```
+
+`twine` asks for an API token (user `__token__`). It can also read it from
+`~/.pypirc` or the `TWINE_PASSWORD` environment variable. Never commit it.
+A version number can be uploaded only once. To fix a bad release, bump
+the version and release again.
+
+## Updating an installed client
+
+Users get the new version with:
+
+```bash
+pip install --upgrade istsos4-client
+```
