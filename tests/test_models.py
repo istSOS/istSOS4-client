@@ -419,3 +419,68 @@ class TestParty:
 
     def test_base_datastream_has_no_party(self):
         assert "party" not in Datastream.model_fields
+
+
+class TestStaplusEntities:
+    def test_campaign_license_and_datastream_links(self):
+        from istsos4_client import staplus
+
+        lic = staplus.License(
+            name="CC-BY",
+            definition="https://creativecommons.org/licenses/by/4.0/",
+            attribution_text="Team",
+        )
+        assert lic.serialize()["attributionText"] == "Team"
+        camp = staplus.Campaign(
+            name="c", description="d", terms_of_use="t", party=1, license=2
+        )
+        assert camp.serialize() == {
+            "name": "c",
+            "description": "d",
+            "termsOfUse": "t",
+            "Party": {"@iot.id": 1},
+            "License": {"@iot.id": 2},
+        }
+        ds = staplus.Datastream(
+            name="d",
+            description="",
+            unit_of_measurement=UnitOfMeasurement(),
+            observation_type="t",
+            license=2,
+            campaigns=[3],
+        )
+        assert ds.serialize()["License"] == {"@iot.id": 2}
+        assert ds.serialize()["Campaigns"] == [{"@iot.id": 3}]
+
+    def test_group_relation_and_grouped_observation(self):
+        from istsos4_client import staplus
+
+        group = staplus.ObservationGroup(name="g", description="d", party=1)
+        assert group.serialize() == {
+            "name": "g",
+            "description": "d",
+            "Party": {"@iot.id": 1},
+        }
+        obs = staplus.Observation(
+            result=1, datastream=1, observation_groups=[5]
+        )
+        assert obs.serialize()["ObservationGroups"] == [{"@iot.id": 5}]
+        rel = staplus.Relation(
+            role="r",
+            external_resource="http://x/1.png",
+            subject=9,
+            observation_groups=[5],
+        )
+        assert rel.serialize() == {
+            "role": "r",
+            "externalResource": "http://x/1.png",
+            "Subject": {"@iot.id": 9},
+            "ObservationGroups": [{"@iot.id": 5}],
+        }
+
+    def test_thing_party_link(self):
+        from istsos4_client import staplus
+
+        assert staplus.Thing(name="t", description="", party=4).serialize()[
+            "Party"
+        ] == {"@iot.id": 4}

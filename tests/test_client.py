@@ -333,8 +333,11 @@ def test_bulk_observations_patch_groups_by_datastream_and_fields():
     [
         {"result": 1.0, "datastream": 5},  # no iot_id
         {"iot_id": 1, "result": 1.0},  # no datastream
-        {"iot_id": 1, "phenomenon_time": "2026-07-16T00:00:00Z",
-         "datastream": 5},  # nothing to update
+        {
+            "iot_id": 1,
+            "phenomenon_time": "2026-07-16T00:00:00Z",
+            "datastream": 5,
+        },  # nothing to update
     ],
 )
 def test_bulk_observations_patch_rejects_incomplete_observations(kwargs):

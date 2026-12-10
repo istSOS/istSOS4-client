@@ -268,7 +268,26 @@ client.post(party)
 client.post(staplus.Datastream(..., party=party))  # Datastream + Party link
 ```
 
-Available: `Party`, and `Datastream` (the base one plus its `party` relation).
+Available: `Party`, `License`, `Campaign`, `ObservationGroup`, `Relation`, and
+the base `Thing` (+ `party`), `Datastream` (+ `party`, `license`, `campaigns`)
+and `Observation` (+ `observation_groups`) with their STAplus relations.
+
+```python
+group = client.post(
+    staplus.ObservationGroup(name="photo 1", description="", party=party)
+)
+obs = client.post(
+    staplus.Observation(result=7, datastream=ds_id, observation_groups=[group])
+)
+client.post(
+    staplus.Relation(
+        role="http://www.w3.org/ns/prov#wasDerivedFrom",
+        external_resource="http://example.org/1.png",
+        subject=obs,
+        observation_groups=[group],
+    )
+)
+```
 
 ## License
 

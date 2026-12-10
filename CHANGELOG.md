@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+### Added
+
+- STAplus: `License`, `Campaign`, `ObservationGroup`, `Relation`, and
+  `Thing.party`, `Datastream.license`/`campaigns`,
+  `Observation.observation_groups` in `istsos4_client.staplus`.
+
 ## 0.4.1
 
 ### Added

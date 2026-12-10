@@ -4,13 +4,16 @@ import builtins
 import time
 from collections.abc import Iterator
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlencode
 
 import requests
 
 from ._auth import BearerTokenAuth
 from .models import Entity, EntityT, Observation
+
+if TYPE_CHECKING:
+    from typing_extensions import Self  # typing.Self needs Python 3.11
 
 OBSERVATION_COMPONENTS = [
     "result",
@@ -142,7 +145,7 @@ class Client:
         manager: `with Client(url) as client: ...`."""
         self._session.close()
 
-    def __enter__(self) -> Client:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:

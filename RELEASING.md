@@ -38,12 +38,29 @@ python -m build
 ```
 
 This writes a wheel and a source archive to `dist/`.
-Optional check that the package installs in a clean env:
+
+### Optional: check the wheel in a clean environment
+
+Install the built wheel in a throwaway environment and print its version.
+It should match the version you are releasing.
+
+With `venv`:
 
 ```bash
 python -m venv /tmp/check-env
 /tmp/check-env/bin/pip install dist/*.whl
 /tmp/check-env/bin/python -c "import istsos4_client; print(istsos4_client.__version__)"
+rm -rf /tmp/check-env
+```
+
+Or with virtualenvwrapper:
+
+```bash
+mkvirtualenv check-env
+pip install dist/*.whl
+python -c "import istsos4_client; print(istsos4_client.__version__)"
+deactivate
+rmvirtualenv check-env
 ```
 
 ## 5. Commit and tag
