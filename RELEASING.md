@@ -12,8 +12,8 @@ pip install -e ".[dev]" build twine
 
 The version is written in two places. Change both to the same value:
 
-- `pyproject.toml`: `version = "0.4.2"`
-- `src/istsos4_client/__init__.py`: `__version__ = "0.4.2"`
+- `pyproject.toml`: `version = "0.5.0"`
+- `src/istsos4_client/__init__.py`: `__version__ = "0.5.0"`
 
 Use `0.x.y`: raise `y` for fixes and additions, raise `x` for breaking changes.
 
@@ -67,8 +67,8 @@ rmvirtualenv check-env
 
 ```bash
 git add -A
-git commit -m "Release 0.4.2"
-git tag v0.4.2
+git commit -m "Release 0.5.0"
+git tag v0.5.0
 git push origin main --tags
 ```
 
@@ -97,4 +97,24 @@ Users get the new version with:
 
 ```bash
 pip install --upgrade istsos4-client
+```
+
+## Installing from the repository before a release
+
+To try a version that is not on PyPI yet, build it from a checkout and
+install the wheel in the environment that uses the client:
+
+```bash
+git clone https://github.com/istSOS/istSOS4-client.git
+cd istSOS4-client
+pip install build
+python -m build
+pip install --force-reinstall dist/istsos4_client-0.5.0-py3-none-any.whl
+python -c "import istsos4_client; print(istsos4_client.__version__)"
+```
+
+Or install straight from the checkout without building a wheel:
+
+```bash
+pip install .
 ```

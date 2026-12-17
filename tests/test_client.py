@@ -5,7 +5,7 @@ import requests
 
 from istsos4_client import Client
 from istsos4_client.client import MAX_ROWS_PER_BULK, OBSERVATION_COMPONENTS
-from istsos4_client.models import User
+from istsos4_client.models import Datastream, Observation, User
 
 
 def make_response(json_data=None, status=200, headers=None):
@@ -240,6 +240,139 @@ def test_list_refuses_next_link_outside_base_url():
         Client("http://x/v1.1").list(User)
     # the foreign link is never requested, so no token is sent to it
     assert get.call_count == 1
+
+
+# ---------------------------------------------------------------------------
+# iter_navigation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path, entity",
+    [
+        ("Datastreams(102)/Observations", Observation),
+        ("/Things(1)/Datastreams", Datastream),
+        ("Sensors(5)/Datastreams", Datastream),
+        ("FeaturesOfInterest(10)/Observations", Observation),
+    ],
+)
+def test_iter_navigation_requests_path_under_base_url(path, entity):
+    with patch(
+        "requests.Session.request",
+        return_value=make_response({"value": []}),
+    ) as get:
+        assert (
+            list(Client("http://x/v1.1").iter_navigation(path, entity)) == []
+        )
+    assert get.call_args.args[1] == f"http://x/v1.1/{path.lstrip('/')}"
+
+
+def test_iter_navigation_passes_query_and_versioning_options():
+    with patch(
+        "requests.Session.request",
+        return_value=make_response({"value": []}),
+    ) as get:
+        list(
+            Client("http://x/v1.1").iter_navigation(
+                "Datastreams(1)/Observations",
+                Observation,
+                filter="result gt 1",
+                orderby="phenomenonTime asc",
+                top=10,
+                skip=20,
+                count=True,
+                as_of="2026-01-01T00:00:00Z",
+                from_to="2026-01-01T00:00:00Z/2026-02-01T00:00:00Z",
+            )
+        )
+    assert get.call_args.args[1] == (
+        "http://x/v1.1/Datastreams(1)/Observations"
+        "?$filter=result%20gt%201"
+        "&$orderby=phenomenonTime%20asc"
+        "&$top=10&$skip=20&$count=true"
+        "&$as_of=2026-01-01T00%3A00%3A00Z"
+        "&$from_to=2026-01-01T00%3A00%3A00Z%2F2026-02-01T00%3A00%3A00Z"
+    )
+
+
+def test_iter_navigation_reads_virtual_observations():
+    # computed observations: no @iot.id, no @iot.selfLink, result may be null
+    page = make_response(
+        {
+            "value": [
+                {"phenomenonTime": "2026-01-01T00:00:00Z", "result": 1.5},
+                {"phenomenonTime": "2026-01-01T01:00:00Z", "result": None},
+            ]
+        }
+    )
+    with patch("requests.Session.request", return_value=page):
+        observations = list(
+            Client("http://x/v1.1").iter_navigation(
+                "Datastreams(9)/Observations", Observation
+            )
+        )
+    assert [o.result for o in observations] == [1.5, None]
+    assert observations[0].iot_id is None
+    assert observations[0].self_link is None
+
+
+def test_iter_navigation_follows_relative_next_link_with_auth():
+    page1 = make_response(
+        {
+            "value": [{"@iot.id": 1, "result": 1}],
+            "@iot.nextLink": "/v1.1/Datastreams(1)/Observations?$skip=1",
+        }
+    )
+    page2 = make_response({"value": [{"@iot.id": 2, "result": 2}]})
+    with (
+        patch("istsos4_client.client.BearerTokenAuth") as auth_cls,
+        patch("requests.Session.request", side_effect=[page1, page2]) as get,
+    ):
+        auth_cls.return_value.headers.return_value = {
+            "Authorization": "Bearer tok"
+        }
+        client = Client("http://x/v1.1", username="u", password="p")
+        observations = list(
+            client.iter_navigation("Datastreams(1)/Observations", Observation)
+        )
+    assert [o.iot_id for o in observations] == [1, 2]
+    assert get.call_args_list[1].args[1] == (
+        "http://x/v1.1/Datastreams(1)/Observations?$skip=1"
+    )
+    for call in get.call_args_list:
+        assert call.kwargs["headers"] == {"Authorization": "Bearer tok"}
+
+
+def test_iter_navigation_stops_on_repeated_next_link():
+    url = "http://x/v1.1/Datastreams(1)/Observations?$skip=1"
+    page = make_response(
+        {"value": [{"@iot.id": 1, "result": 1}], "@iot.nextLink": url}
+    )
+    with (
+        patch("requests.Session.request", return_value=page) as get,
+        pytest.raises(ValueError, match="repeats"),
+    ):
+        list(
+            Client("http://x/v1.1").iter_navigation(
+                "Datastreams(1)/Observations", Observation
+            )
+        )
+    assert get.call_count == 2
+
+
+def test_iter_navigation_raises_server_error():
+    with (
+        patch(
+            "requests.Session.request",
+            return_value=make_response(status=501),
+        ),
+        pytest.raises(requests.HTTPError),
+    ):
+        list(
+            Client("http://x/v1.1", max_retries=0).iter_navigation(
+                "Datastreams(9)/Observations", Observation, skip=5
+            )
+        )
 
 
 def test_list_raises_on_http_error():

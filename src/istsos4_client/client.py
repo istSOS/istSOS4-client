@@ -5,7 +5,7 @@ import time
 from collections.abc import Iterator
 from functools import partial
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urljoin
 
 import requests
 
@@ -221,6 +221,72 @@ class Client:
         response = self._request("GET", url, headers=self._headers())
         return entity.deserialize(response.json())
 
+    def iter_navigation(
+        self,
+        path: str,
+        entity: type[EntityT],
+        *,
+        filter: str | None = None,
+        select: str | None = None,
+        orderby: str | None = None,
+        expand: str | None = None,
+        top: int | None = None,
+        skip: int | None = None,
+        count: bool | None = None,
+        as_of: str | None = None,
+        from_to: str | None = None,
+    ) -> Iterator[EntityT]:
+        """Yield the entities of the collection at `path`, one page at a
+        time, following @iot.nextLink.
+
+        `path` is relative to base_url, e.g. "Datastreams(102)/Observations"
+        or "Things(1)/Datastreams". `entity` is the type of the items.
+
+        Query options are passed through as OData parameters ($filter, ...).
+        `as_of` is an ISO timestamp, `from_to` an ISO "start/end" pair.
+
+        Raises ValueError if a nextLink points outside base_url or repeats
+        a page already read.
+        """
+        self._check_staplus(entity)
+        # OData expects lowercase true/false
+        count_text = None if count is None else str(count).lower()
+        query = _odata_query(
+            filter=filter,
+            select=select,
+            orderby=orderby,
+            expand=expand,
+            top=top,
+            skip=skip,
+            count=count_text,
+            as_of=as_of,
+            from_to=from_to,
+        )
+        url = f"{self._base_url}/{path.lstrip('/')}{query}"
+        seen_urls: set[str] = set()
+        while True:
+            seen_urls.add(url)
+            data = self._request("GET", url, headers=self._headers()).json()
+            for item in data.get("value", []):
+                yield entity.deserialize(item)
+            next_link = data.get("@iot.nextLink")
+            if not next_link:
+                return
+            # The server may send a relative link: resolve it against the
+            # page it came from.
+            url = urljoin(url, next_link)
+            # Every page carries the auth token, so only follow links that
+            # point back under base_url.
+            if not url.startswith(f"{self._base_url}/"):
+                raise ValueError(
+                    f"@iot.nextLink {url} is outside {self._base_url}; "
+                    "not following it. Check the server's HOSTNAME setting."
+                )
+            if url in seen_urls:
+                raise ValueError(
+                    f"@iot.nextLink {url} repeats a page already read."
+                )
+
     def iter_list(
         self,
         entity: type[EntityT],
@@ -230,35 +296,31 @@ class Client:
         orderby: str | None = None,
         expand: str | None = None,
         top: int | None = None,
+        skip: int | None = None,
+        count: bool | None = None,
+        as_of: str | None = None,
+        from_to: str | None = None,
     ) -> Iterator[EntityT]:
-        """Yield entities one page at a time, following @iot.nextLink.
+        """Yield all entities of a type, one page at a time.
 
         Use this instead of `list()` for collections too large to hold in
-        memory (observation histories, migrations, ...).
-
-        Query options are passed through as OData parameters, e.g.
-        filter="phenomenonTime ge 2026-01-01T00:00:00Z".
+        memory (observation histories, migrations, ...). Same query options
+        and pagination as `iter_navigation()`, on the entity's top-level
+        collection, e.g. /Observations.
         """
-        self._check_staplus(entity)
-        url: str | None = f"{self._base_url}{entity.ENDPOINT}" + _odata_query(
+        return self.iter_navigation(
+            entity.ENDPOINT,
+            entity,
             filter=filter,
             select=select,
             orderby=orderby,
             expand=expand,
             top=top,
+            skip=skip,
+            count=count,
+            as_of=as_of,
+            from_to=from_to,
         )
-        while url:
-            data = self._request("GET", url, headers=self._headers()).json()
-            for item in data.get("value", []):
-                yield entity.deserialize(item)
-            url = data.get("@iot.nextLink")
-            # Every page carries the auth token, so only follow links that
-            # point back under base_url.
-            if url and not url.startswith(f"{self._base_url}/"):
-                raise ValueError(
-                    f"@iot.nextLink {url} is outside {self._base_url}; "
-                    "not following it. Check the server's HOSTNAME setting."
-                )
 
     # `builtins.list` below: inside this class `list` is the method.
     def list(
