@@ -226,6 +226,22 @@ def test_iter_list_streams_pages_lazily():
     assert get.call_count == 2
 
 
+def test_list_refuses_next_link_outside_base_url():
+    page1 = make_response(
+        {
+            "value": [{"id": 1, "username": "a", "role": "viewer"}],
+            "@iot.nextLink": "https://evil.example.com/v1.1/Users?$skip=1",
+        }
+    )
+    with (
+        patch("requests.Session.request", return_value=page1) as get,
+        pytest.raises(ValueError, match="outside"),
+    ):
+        Client("http://x/v1.1").list(User)
+    # the foreign link is never requested, so no token is sent to it
+    assert get.call_count == 1
+
+
 def test_list_raises_on_http_error():
     with (
         patch(

@@ -252,6 +252,13 @@ class Client:
             for item in data.get("value", []):
                 yield entity.deserialize(item)
             url = data.get("@iot.nextLink")
+            # Every page carries the auth token, so only follow links that
+            # point back under base_url.
+            if url and not url.startswith(f"{self._base_url}/"):
+                raise ValueError(
+                    f"@iot.nextLink {url} is outside {self._base_url}; "
+                    "not following it. Check the server's HOSTNAME setting."
+                )
 
     # `builtins.list` below: inside this class `list` is the method.
     def list(
