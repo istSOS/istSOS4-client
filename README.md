@@ -149,7 +149,7 @@ observations = client.list(Observation)
 
 # Same query options, streamed a page at a time — for collections too large
 # to hold in memory
-for obs in client.iter_list(Observation, orderby="phenomenonTime"):
+for obs in client.iter(Observation, orderby="phenomenonTime"):
     ...
 ```
 
@@ -175,29 +175,29 @@ the fields the model requires, and `top` sets the server page size —
 
 ### Navigate related entities
 
-`iter_navigation()` reads a collection reached through another entity, for
-example the observations of one datastream:
+`parent` reads a collection reached through another entity, for example
+the observations of one datastream:
 
 ```python
 from istsos4_client import Datastream, Observation
 
-for obs in client.iter_navigation(
-    "Datastreams(102)/Observations",
+for obs in client.iter(
     Observation,
+    parent="Datastreams(102)",
     filter="phenomenonTime ge 2026-01-01T00:00:00Z",
     orderby="phenomenonTime asc",
     top=1000,
 ):
     print(obs.phenomenon_time, obs.result)
 
-datastreams = list(client.iter_navigation("Things(1)/Datastreams", Datastream))
+datastreams = client.list(Datastream, parent="Things(1)")
 ```
 
 ```python
-def iter_navigation(
-    path: str,                   # relative to base_url, leading "/" optional
+def iter(
     entity: type[Entity],        # type of the items, e.g. Observation
     *,
+    parent: str = "",            # e.g. "Datastreams(102)", "" = top level
     filter: str | None = None,   # $filter
     select: str | None = None,   # $select
     orderby: str | None = None,  # $orderby
@@ -210,7 +210,8 @@ def iter_navigation(
 ) -> Iterator[Entity]
 ```
 
-Any SensorThings navigation that returns a collection works the same way:
+The request goes to `{parent}{entity.ENDPOINT}`, so any SensorThings
+navigation that returns a collection works the same way:
 `Datastreams(102)/Observations`, `Things(1)/Datastreams`,
 `Sensors(5)/Datastreams`, `FeaturesOfInterest(10)/Observations`, ...
 Options are sent to the server as they are. The server decides which
@@ -218,18 +219,16 @@ options each collection supports and answers with an error otherwise.
 
 Virtual Datastreams in istSOS4 expose their computed observations only
 through navigation, not through `/Observations`, so
-`iter_navigation("Datastreams(N)/Observations", Observation)` reads physical
-and virtual datastreams alike. Computed observations may have no `iot_id`
-and no `self_link`, and their `result` may be `None`.
+`iter(Observation, parent="Datastreams(N)")` reads physical and virtual
+datastreams alike. Computed observations may have no `iot_id` and no
+`self_link`, and their `result` may be `None`.
 
-`iter_list(Entity, ...)` is the same as
-`iter_navigation(Entity.ENDPOINT, Entity, ...)`, and `list()` collects
-`iter_list()` into a list.
+`list()` takes the same options and collects `iter()` into a list.
 
 #### Pagination
 
-`iter_navigation()`, `iter_list()` and `list()` follow the server's
-`@iot.nextLink` until the last page. The iterators hold one page in memory
+`iter()` and `list()` follow the server's `@iot.nextLink` until the last
+page. `iter()` holds one page in memory
 at a time and request the next page only when the current one is used up.
 
 - Relative links are resolved against the page they came from.
@@ -240,7 +239,7 @@ at a time and request the next page only when the current one is used up.
 - A link to a page already read raises `ValueError` instead of looping
   forever.
 
-`count=True` asks the server for `@iot.count`, but the iterators yield only
+`count=True` asks the server for `@iot.count`, but `iter()` yields only
 the entities and do not return the count.
 
 ### Versioning
@@ -250,9 +249,9 @@ was at a given time and `from_to` returns the versions of a time range:
 
 ```python
 # Observations of datastream 102 as they were on 1 March
-history = client.iter_navigation(
-    "Datastreams(102)/Observations",
+history = client.iter(
     Observation,
+    parent="Datastreams(102)",
     as_of="2026-03-01T00:00:00Z",
 )
 
@@ -301,7 +300,7 @@ are keyword-only on every method.
 `bulk_observations_patch` raise
 `requests.HTTPError` on a non-2xx response, with the server's error body in
 the message and the response itself on `exc.response`.
-`iter_list`, `iter_navigation` and `list` also raise `ValueError` when
+`iter` and `list` also raise `ValueError` when
 the server's `@iot.nextLink` points outside `base_url` or repeats a page
 (see [Pagination](#pagination)).
 

@@ -221,11 +221,11 @@ class Client:
         response = self._request("GET", url, headers=self._headers())
         return entity.deserialize(response.json())
 
-    def iter_navigation(
+    def iter(
         self,
-        path: str,
         entity: type[EntityT],
         *,
+        parent: str = "",
         filter: str | None = None,
         select: str | None = None,
         orderby: str | None = None,
@@ -236,11 +236,13 @@ class Client:
         as_of: str | None = None,
         from_to: str | None = None,
     ) -> Iterator[EntityT]:
-        """Yield the entities of the collection at `path`, one page at a
-        time, following @iot.nextLink.
+        """Yield the entities of a collection, one page at a time, following
+        @iot.nextLink.
 
-        `path` is relative to base_url, e.g. "Datastreams(102)/Observations"
-        or "Things(1)/Datastreams". `entity` is the type of the items.
+        Without `parent` this is the entity's top-level collection, e.g.
+        /Observations. With `parent` it is the collection reached through
+        that entity, e.g. parent="Datastreams(102)" reads
+        /Datastreams(102)/Observations.
 
         Query options are passed through as OData parameters ($filter, ...).
         `as_of` is an ISO timestamp, `from_to` an ISO "start/end" pair.
@@ -262,7 +264,8 @@ class Client:
             as_of=as_of,
             from_to=from_to,
         )
-        url = f"{self._base_url}/{path.lstrip('/')}{query}"
+        parent_path = f"/{parent.strip('/')}" if parent else ""
+        url = f"{self._base_url}{parent_path}{entity.ENDPOINT}{query}"
         seen_urls: set[str] = set()
         while True:
             seen_urls.add(url)
@@ -287,50 +290,15 @@ class Client:
                     f"@iot.nextLink {url} repeats a page already read."
                 )
 
-    def iter_list(
-        self,
-        entity: type[EntityT],
-        *,
-        filter: str | None = None,
-        select: str | None = None,
-        orderby: str | None = None,
-        expand: str | None = None,
-        top: int | None = None,
-        skip: int | None = None,
-        count: bool | None = None,
-        as_of: str | None = None,
-        from_to: str | None = None,
-    ) -> Iterator[EntityT]:
-        """Yield all entities of a type, one page at a time.
-
-        Use this instead of `list()` for collections too large to hold in
-        memory (observation histories, migrations, ...). Same query options
-        and pagination as `iter_navigation()`, on the entity's top-level
-        collection, e.g. /Observations.
-        """
-        return self.iter_navigation(
-            entity.ENDPOINT,
-            entity,
-            filter=filter,
-            select=select,
-            orderby=orderby,
-            expand=expand,
-            top=top,
-            skip=skip,
-            count=count,
-            as_of=as_of,
-            from_to=from_to,
-        )
-
     # `builtins.list` below: inside this class `list` is the method.
     def list(
         self, entity: type[EntityT], **query: Any
     ) -> builtins.list[EntityT]:
         """List all entities of a given type.
 
-        Accepts the same query options as `iter_list()`.
+        Accepts the same options as `iter()`.
         """
-        return list(self.iter_list(entity, **query))
+        return list(self.iter(entity, **query))
 
     def patch(
         self,

@@ -4,7 +4,8 @@
 
 ### Breaking changes
 
-- `iter_list()` and `list()` raise `ValueError` when the server's
+- `iter_list()` is renamed `iter()`.
+- `iter()` and `list()` raise `ValueError` when the server's
   `@iot.nextLink` points outside `base_url`, instead of following it.
   Before, the login token was sent to whatever host the link named. A
   server whose `HOSTNAME` setting does not match the client's URL now
@@ -12,22 +13,15 @@
 
 ### Added
 
-- `client.iter_navigation(path, entity, ...)`: iterates a collection
-  reached through another entity, e.g. `"Datastreams(102)/Observations"`
-  or `"Things(1)/Datastreams"`. Reads the observations of istSOS4 Virtual
-  Datastreams, which are not in `/Observations`.
-- `skip`, `count`, `as_of` and `from_to` query options on `iter_list()`,
-  `list()` and `iter_navigation()` (`$skip`, `$count`, `$as_of`,
-  `$from_to`).
+- `parent` option on `iter()` and `list()`: reads a collection reached
+  through another entity, e.g. `iter(Observation, parent="Datastreams(102)")`
+  or `list(Datastream, parent="Things(1)")`. Reads the observations of
+  istSOS4 Virtual Datastreams, which are not in `/Observations`.
+- `skip`, `count`, `as_of` and `from_to` query options on `iter()` and
+  `list()` (`$skip`, `$count`, `$as_of`, `$from_to`).
 - Pagination resolves relative `@iot.nextLink` values and raises
   `ValueError` on a link to a page already read, instead of looping
   forever.
-
-### Changed
-
-- `iter_list(Entity, ...)` now calls
-  `iter_navigation(Entity.ENDPOINT, Entity, ...)`. Same requests and
-  results as before.
 
 ## 0.4.2
 

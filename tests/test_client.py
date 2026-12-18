@@ -207,7 +207,7 @@ def test_list_encodes_spaces_as_percent20():
     assert "%20" in url and "+" not in url
 
 
-def test_iter_list_streams_pages_lazily():
+def test_iter_streams_pages_lazily():
     page1 = make_response(
         {
             "value": [{"id": 1, "username": "a", "role": "viewer"}],
@@ -218,7 +218,7 @@ def test_iter_list_streams_pages_lazily():
         {"value": [{"id": 2, "username": "b", "role": "viewer"}]}
     )
     with patch("requests.Session.request", side_effect=[page1, page2]) as get:
-        stream = Client("http://x/v1.1").iter_list(User)
+        stream = Client("http://x/v1.1").iter(User)
         assert next(stream).iot_id == 1
         # the second page is only fetched once the first is exhausted
         assert get.call_count == 1
@@ -243,39 +243,43 @@ def test_list_refuses_next_link_outside_base_url():
 
 
 # ---------------------------------------------------------------------------
-# iter_navigation
+# iter with parent
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "path, entity",
+    "parent, entity, expected_path",
     [
-        ("Datastreams(102)/Observations", Observation),
-        ("/Things(1)/Datastreams", Datastream),
-        ("Sensors(5)/Datastreams", Datastream),
-        ("FeaturesOfInterest(10)/Observations", Observation),
+        ("Datastreams(102)", Observation, "Datastreams(102)/Observations"),
+        ("/Things(1)/", Datastream, "Things(1)/Datastreams"),
+        ("Sensors(5)", Datastream, "Sensors(5)/Datastreams"),
+        (
+            "FeaturesOfInterest(10)",
+            Observation,
+            "FeaturesOfInterest(10)/Observations",
+        ),
     ],
 )
-def test_iter_navigation_requests_path_under_base_url(path, entity):
+def test_iter_with_parent_requests_path_under_base_url(
+    parent, entity, expected_path
+):
     with patch(
         "requests.Session.request",
         return_value=make_response({"value": []}),
     ) as get:
-        assert (
-            list(Client("http://x/v1.1").iter_navigation(path, entity)) == []
-        )
-    assert get.call_args.args[1] == f"http://x/v1.1/{path.lstrip('/')}"
+        assert list(Client("http://x/v1.1").iter(entity, parent=parent)) == []
+    assert get.call_args.args[1] == f"http://x/v1.1/{expected_path}"
 
 
-def test_iter_navigation_passes_query_and_versioning_options():
+def test_iter_passes_query_and_versioning_options():
     with patch(
         "requests.Session.request",
         return_value=make_response({"value": []}),
     ) as get:
         list(
-            Client("http://x/v1.1").iter_navigation(
-                "Datastreams(1)/Observations",
+            Client("http://x/v1.1").iter(
                 Observation,
+                parent="Datastreams(1)",
                 filter="result gt 1",
                 orderby="phenomenonTime asc",
                 top=10,
@@ -295,7 +299,7 @@ def test_iter_navigation_passes_query_and_versioning_options():
     )
 
 
-def test_iter_navigation_reads_virtual_observations():
+def test_iter_reads_virtual_observations():
     # computed observations: no @iot.id, no @iot.selfLink, result may be null
     page = make_response(
         {
@@ -307,16 +311,14 @@ def test_iter_navigation_reads_virtual_observations():
     )
     with patch("requests.Session.request", return_value=page):
         observations = list(
-            Client("http://x/v1.1").iter_navigation(
-                "Datastreams(9)/Observations", Observation
-            )
+            Client("http://x/v1.1").iter(Observation, parent="Datastreams(9)")
         )
     assert [o.result for o in observations] == [1.5, None]
     assert observations[0].iot_id is None
     assert observations[0].self_link is None
 
 
-def test_iter_navigation_follows_relative_next_link_with_auth():
+def test_iter_follows_relative_next_link_with_auth():
     page1 = make_response(
         {
             "value": [{"@iot.id": 1, "result": 1}],
@@ -332,9 +334,7 @@ def test_iter_navigation_follows_relative_next_link_with_auth():
             "Authorization": "Bearer tok"
         }
         client = Client("http://x/v1.1", username="u", password="p")
-        observations = list(
-            client.iter_navigation("Datastreams(1)/Observations", Observation)
-        )
+        observations = list(client.iter(Observation, parent="Datastreams(1)"))
     assert [o.iot_id for o in observations] == [1, 2]
     assert get.call_args_list[1].args[1] == (
         "http://x/v1.1/Datastreams(1)/Observations?$skip=1"
@@ -343,7 +343,7 @@ def test_iter_navigation_follows_relative_next_link_with_auth():
         assert call.kwargs["headers"] == {"Authorization": "Bearer tok"}
 
 
-def test_iter_navigation_stops_on_repeated_next_link():
+def test_iter_stops_on_repeated_next_link():
     url = "http://x/v1.1/Datastreams(1)/Observations?$skip=1"
     page = make_response(
         {"value": [{"@iot.id": 1, "result": 1}], "@iot.nextLink": url}
@@ -353,14 +353,12 @@ def test_iter_navigation_stops_on_repeated_next_link():
         pytest.raises(ValueError, match="repeats"),
     ):
         list(
-            Client("http://x/v1.1").iter_navigation(
-                "Datastreams(1)/Observations", Observation
-            )
+            Client("http://x/v1.1").iter(Observation, parent="Datastreams(1)")
         )
     assert get.call_count == 2
 
 
-def test_iter_navigation_raises_server_error():
+def test_iter_raises_server_error():
     with (
         patch(
             "requests.Session.request",
@@ -369,8 +367,8 @@ def test_iter_navigation_raises_server_error():
         pytest.raises(requests.HTTPError),
     ):
         list(
-            Client("http://x/v1.1", max_retries=0).iter_navigation(
-                "Datastreams(9)/Observations", Observation, skip=5
+            Client("http://x/v1.1", max_retries=0).iter(
+                Observation, parent="Datastreams(9)", skip=5
             )
         )
 
