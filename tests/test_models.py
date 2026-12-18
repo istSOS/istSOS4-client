@@ -20,6 +20,7 @@ Notes on the fixtures:
 from datetime import datetime, timezone
 
 import pytest
+from pydantic import ValidationError
 
 from istsos4_client.models import (
     Datastream,
@@ -283,6 +284,11 @@ class TestObservation:
         assert dumped["Datastream"] == {"@iot.id": 3}
         assert dumped["result"] == 21.4
         assert dumped["phenomenonTime"].startswith("2026-07-14T10:00:00")
+
+    def test_naive_time_rejected(self):
+        # a time without timezone would leave the server to guess it
+        with pytest.raises(ValidationError):
+            Observation(phenomenon_time="2026-07-14T10:00:00", datastream=3)
 
 
 class TestHistoricalLocation:

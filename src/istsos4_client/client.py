@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import builtins
 import time
+import warnings
 from collections.abc import Iterator
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -358,16 +359,24 @@ class Client:
         filtered out, so the server rejects a batch that repeats a
         phenomenonTime already stored for the datastream. force=True adds
         ?force=true to each request, passed through to istSOS4.
-        A missing resultTime defaults to the phenomenonTime.
+        A missing resultTime defaults to the phenomenonTime. Other fields
+        (validTime, parameters, FeatureOfInterest, ...) are not sent: a
+        UserWarning names them, use post() to keep them.
         """
         if not observations:
             raise ValueError("The observations list is empty.")
         rows_by_datastream: dict[int, builtins.list[builtins.list[Any]]] = {}
+        dropped_fields: set[str] = set()
         for observation in observations:
             datastream_id = _datastream_id(observation)
             row = observation.serialize()
             if "phenomenonTime" not in row:
                 raise ValueError("Each observation needs a phenomenonTime.")
+            # The dataArray only carries OBSERVATION_COMPONENTS: collect the
+            # other fields so the caller learns they were dropped.
+            dropped_fields |= (
+                set(row) - set(OBSERVATION_COMPONENTS) - {"Datastream"}
+            )
             rows_by_datastream.setdefault(datastream_id, []).append(
                 [
                     row.get("result"),
@@ -375,6 +384,13 @@ class Client:
                     row.get("resultTime", row["phenomenonTime"]),
                     row.get("resultQuality"),
                 ]
+            )
+        if dropped_fields:
+            # one warning per call, not one per observation
+            warnings.warn(
+                f"bulk_observations does not send {sorted(dropped_fields)}; "
+                "use post() to keep them.",
+                stacklevel=2,
             )
 
         sent = 0

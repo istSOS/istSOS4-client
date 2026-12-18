@@ -5,6 +5,8 @@
 ### Breaking changes
 
 - `iter_list()` is renamed `iter()`.
+- Time fields need a timezone. A naive `datetime`, or a string without
+  `Z` or an offset, raises a validation error instead of being sent as is.
 - `iter()` and `list()` raise `ValueError` when the server's
   `@iot.nextLink` points outside `base_url`, instead of following it.
   Before, the login token was sent to whatever host the link named. A
@@ -19,6 +21,9 @@
   istSOS4 Virtual Datastreams, which are not in `/Observations`.
 - `skip`, `count`, `as_of` and `from_to` query options on `iter()` and
   `list()` (`$skip`, `$count`, `$as_of`, `$from_to`).
+- `bulk_observations()` warns (`UserWarning`) when observations set
+  `valid_time`, `parameters` or `feature_of_interest`, which a batch does
+  not send. Before, these fields were dropped without a word.
 - Pagination resolves relative `@iot.nextLink` values and raises
   `ValueError` on a link to a page already read, instead of looping
   forever.

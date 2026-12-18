@@ -519,6 +519,35 @@ def test_bulk_observations_rejects_missing_phenomenon_time():
         )
 
 
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("valid_time", "2026-07-16T00:00:00Z/2026-07-17T00:00:00Z"),
+        ("parameters", {"sensor": "a"}),
+        ("feature_of_interest", 4),
+    ],
+)
+def test_bulk_observations_warns_about_fields_it_does_not_send(field, value):
+    obs = Observation(
+        phenomenon_time="2026-07-16T00:00:00Z",
+        result=1.0,
+        datastream=1,
+        **{field: value},
+    )
+    resp = make_response(status=201)
+    with (
+        patch("requests.Session.request", return_value=resp) as post,
+        pytest.warns(UserWarning, match="use post"),
+    ):
+        sent = Client("http://x").bulk_observations([obs, obs])
+    # still sent, without the dropped field
+    assert sent == 2
+    assert (
+        post.call_args.kwargs["json"][0]["components"]
+        == OBSERVATION_COMPONENTS
+    )
+
+
 def test_bulk_observations_rejects_empty_list():
     with pytest.raises(ValueError):
         Client("http://x").bulk_observations([])

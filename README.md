@@ -111,9 +111,15 @@ istSOS4 supports commit messages for traceability:
 client.post(obs, commit_message="Nightly import from field logger")
 ```
 
+Times need a timezone: a naive `datetime` or a string without `Z` or an
+offset raises a validation error.
+
 Batches go to `/BulkObservations` as one `dataArray` per datastream, split
 into as many requests as the server's row limit needs. Returns how many
-observations were sent:
+observations were sent. A batch carries result, phenomenonTime, resultTime
+and resultQuality only. If an observation also sets `valid_time`,
+`parameters` or `feature_of_interest`, those fields are dropped with a
+`UserWarning`; use `post()` to keep them.
 
 ```python
 sent = client.bulk_observations([obs1, obs2, obs3])

@@ -1,7 +1,7 @@
-from datetime import datetime
 from typing import Any, ClassVar, TypeVar
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -15,8 +15,8 @@ from pydantic.alias_generators import to_camel
 class TimeInterval(BaseModel):
     """SensorThings encodes time ranges as 'startISO/endISO' strings."""
 
-    start: datetime
-    end: datetime
+    start: AwareDatetime
+    end: AwareDatetime
 
     @model_validator(mode="before")
     @classmethod
@@ -159,7 +159,7 @@ class HistoricalLocation(Entity):
 
     ENDPOINT: ClassVar[str] = "/HistoricalLocations"
 
-    time: datetime
+    time: AwareDatetime
     thing: int | Thing | None = Field(None, alias="Thing")
     locations: list[int | Location] | None = Field(None, alias="Locations")
 
@@ -224,9 +224,9 @@ class Observation(Entity):
     ENDPOINT: ClassVar[str] = "/Observations"
 
     # Optional so a partial entity can be PATCHed: Observation(iot_id=7, result=1.5)
-    phenomenon_time: datetime | TimeInterval | None = None
+    phenomenon_time: AwareDatetime | TimeInterval | None = None
     result: Any = None
-    result_time: datetime | None = None
+    result_time: AwareDatetime | None = None
     result_quality: Any = None
     valid_time: TimeInterval | None = None
     parameters: dict[str, Any] | None = None

@@ -4,10 +4,9 @@ Kept out of the base models so plain istSOS4 code never sees them; the client
 only accepts them when built with Client(..., staplus=True).
 """
 
-from datetime import datetime
 from typing import Any, ClassVar
 
-from pydantic import Field, field_serializer
+from pydantic import AwareDatetime, Field, field_serializer
 
 from . import models
 from .models import Entity, _link_or_embed
@@ -50,9 +49,9 @@ class Campaign(Entity):
     classification: str | None = None
     privacy_policy: str | None = None
     url: str | None = None
-    creation_time: datetime | None = None
-    start_time: datetime | None = None
-    end_time: datetime | None = None
+    creation_time: AwareDatetime | None = None
+    start_time: AwareDatetime | None = None
+    end_time: AwareDatetime | None = None
     party: int | Party | None = Field(None, alias="Party")
     license: int | License | None = Field(None, alias="License")
 
@@ -70,8 +69,8 @@ class ObservationGroup(Entity):
     name: str
     description: str
     purpose: str | None = None
-    creation_time: datetime | None = None
-    end_time: datetime | None = None
+    creation_time: AwareDatetime | None = None
+    end_time: AwareDatetime | None = None
     terms_of_use: str | None = None
     privacy_policy: str | None = None
     data_quality: Any = None
